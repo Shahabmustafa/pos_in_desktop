@@ -8,6 +8,7 @@ import '../../../../shared/feature_ui.dart';
 import '../../../../shared/receipt/purchase_receipt.dart';
 import '../../../../shared/receipt/purchase_return_receipt.dart';
 import '../../../../shared/receipt/receipt_printer.dart';
+import '../../../../shared/receipt/sale_receipt.dart';
 import '../../../../shared/receipt/sale_return_receipt.dart';
 import '../../../../shared/searchable_dropdown.dart';
 import '../../../purchase/data/repository/purchase_repository.dart';
@@ -80,6 +81,42 @@ Future<void> _printLedgerEntry(BuildContext context, LedgerEntry e) async {
     case LedgerSourceType.companyPayment:
       fail('Nothing to print for this entry');
   }
+}
+
+/// Prints every invoice in [ledger] (in ledger order) as one multi-page PDF.
+Future<void> _printAllInvoices(BuildContext context, PartyLedger ledger) async {
+  void fail(String message) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  final ids = [for (final e in ledger.invoices) e.sourceId];
+  if (ids.isEmpty) return fail('No invoices in this date range');
+
+  final List<ReceiptData> invoices;
+  if (ledger.kind == LedgerKind.customer) {
+    final byId = {
+      for (final i in await SaleInvoiceRepository().getAll()) i.id: i
+    };
+    invoices = [
+      for (final id in ids)
+        if (byId[id] != null) saleReceiptData(byId[id]!)
+    ];
+  } else {
+    final byId = {
+      for (final i in await PurchaseRepository().getAll()) i.id: i
+    };
+    invoices = [
+      for (final id in ids)
+        if (byId[id] != null) purchaseReceiptData(byId[id]!)
+    ];
+  }
+  if (invoices.isEmpty) return fail('Invoices not found');
+  if (!context.mounted) return;
+  await ReceiptPrinter.instance
+      .printReceipt(context, buildReceiptsPdf(invoices), onError: fail);
 }
 
 /// Party Ledger — an account statement for one customer or one company:
@@ -326,6 +363,9 @@ class _Body extends StatelessWidget {
               subtitle: Fmt.money(ledger.totalCredit),
               tint: const Color(0xFF2E7D32)),
           StatCard(
+              title: 'Invoices (${ledger.invoices.length})',
+              subtitle: Fmt.money(ledger.invoiceTotal)),
+          StatCard(
               title: owedLabel,
               subtitle: Fmt.money(owed.abs()),
               tint: closeTint),
@@ -337,6 +377,13 @@ class _Body extends StatelessWidget {
             subtitle:
                 '${ledger.entries.length} movement(s)  ·  ${Fmt.date(provider.range.start)} → ${Fmt.date(provider.range.end)}',
             fillHeight: true,
+            trailing: OutlinedButton.icon(
+              onPressed: ledger.invoices.isEmpty
+                  ? null
+                  : () => _printAllInvoices(context, ledger),
+              icon: const AppIcon(AppIcons.print_outlined, size: 16),
+              label: Text('Print all invoices (${ledger.invoices.length})'),
+            ),
             child: ScrollableTable(
               flexColumn: selected == null ? 3 : -1, // Detail
               columns: const [

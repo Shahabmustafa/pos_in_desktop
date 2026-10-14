@@ -4,8 +4,12 @@ import '../../features/purchase/data/model/purchase_model.dart';
 import 'sale_receipt.dart';
 
 /// Builds an A4 invoice PDF for a saved [PurchaseModel].
-Future<Uint8List> buildPurchaseReceiptPdf(PurchaseModel p) {
-  return buildReceiptPdf(ReceiptData(
+Future<Uint8List> buildPurchaseReceiptPdf(PurchaseModel p) =>
+    buildReceiptPdf(purchaseReceiptData(p));
+
+/// The printable [ReceiptData] for a saved [PurchaseModel].
+ReceiptData purchaseReceiptData(PurchaseModel p) {
+  return ReceiptData(
     docType: 'PURCHASE INVOICE',
     invoiceNo: p.invoiceNo.isNotEmpty ? p.invoiceNo : '#${p.id ?? ''}',
     date: p.date,
@@ -32,5 +36,5 @@ Future<Uint8List> buildPurchaseReceiptPdf(PurchaseModel p) {
       if (p.balanceDue.abs() > 0.009)
         ReceiptTotal('Balance', p.balanceDue, bold: true),
     ],
-  ));
+  );
 }

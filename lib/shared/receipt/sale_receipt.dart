@@ -89,8 +89,12 @@ class ReceiptData {
 }
 
 /// Builds an A4 invoice PDF for a saved [SaleInvoiceModel].
-Future<Uint8List> buildSaleReceiptPdf(SaleInvoiceModel invoice) {
-  return buildReceiptPdf(ReceiptData(
+Future<Uint8List> buildSaleReceiptPdf(SaleInvoiceModel invoice) =>
+    buildReceiptPdf(saleReceiptData(invoice));
+
+/// The printable [ReceiptData] for a saved [SaleInvoiceModel].
+ReceiptData saleReceiptData(SaleInvoiceModel invoice) {
+  return ReceiptData(
     docType: 'SALE INVOICE',
     invoiceNo: invoice.invoiceNo,
     date: invoice.date,
@@ -117,20 +121,33 @@ Future<Uint8List> buildSaleReceiptPdf(SaleInvoiceModel invoice) {
       if (invoice.balanceDue.abs() > 0.009)
         ReceiptTotal('Balance', invoice.balanceDue, bold: true),
     ],
-  ));
+  );
 }
 
 /// Builds an A4 tabular invoice PDF (shop header, an info grid, a bordered
 /// item table and a totals block) from a ready-made [ReceiptData] — meant for
 /// a plain A4 printer, no thermal printer required. Long item lists flow onto
 /// extra pages automatically, repeating the shop header and table columns.
-Future<Uint8List> buildReceiptPdf(ReceiptData data) async {
+Future<Uint8List> buildReceiptPdf(ReceiptData data) =>
+    buildReceiptsPdf([data]);
+
+/// Builds one PDF holding several invoices back to back, each starting on a
+/// fresh page with its own header and totals (e.g. "print all invoices" for a
+/// party on the Party Ledger).
+Future<Uint8List> buildReceiptsPdf(List<ReceiptData> invoices) async {
   // Built-in Helvetica — no network fetch, works fully offline.
   final doc = pw.Document();
   final theme = pw.ThemeData.withFont(
     base: pw.Font.helvetica(),
     bold: pw.Font.helveticaBold(),
   );
+  for (final data in invoices) {
+    _addInvoicePages(doc, theme, data);
+  }
+  return doc.save();
+}
+
+void _addInvoicePages(pw.Document doc, pw.ThemeData theme, ReceiptData data) {
 
   // Shop header + which fields to print — configured on the Receipt Settings
   // screen, cached in ReceiptSettingsModel.current.
@@ -249,8 +266,6 @@ Future<Uint8List> buildReceiptPdf(ReceiptData data) async {
       ],
     ),
   );
-
-  return doc.save();
 }
 
 /// A small bordered header/value grid: party, invoice no., date, plus any

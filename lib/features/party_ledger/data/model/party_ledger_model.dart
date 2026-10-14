@@ -139,6 +139,17 @@ class PartyLedger {
   double get totalCredit => entries.fold(0, (a, e) => a + e.credit);
   double get closing => opening + totalDebit - totalCredit;
 
+  /// The Sale / Purchase invoice rows in range (not returns or payments).
+  List<LedgerEntry> get invoices => [
+        for (final e in entries)
+          if (e.sourceType == LedgerSourceType.saleInvoice ||
+              e.sourceType == LedgerSourceType.purchaseInvoice)
+            if (e.type == 'Sale' || e.type == 'Purchase') e,
+      ];
+
+  /// Sum of every invoice's grand total in range.
+  double get invoiceTotal => invoices.fold(0, (a, e) => a + e.debit);
+
   static const PartyLedger none = PartyLedger(
     kind: LedgerKind.customer,
     partyName: '',
