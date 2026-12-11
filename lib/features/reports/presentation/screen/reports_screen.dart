@@ -7,6 +7,7 @@ import '../../../../shared/feature_ui.dart';
 import '../../../../shared/receipt/purchase_receipt.dart';
 import '../../../../shared/receipt/purchase_return_receipt.dart';
 import '../../../../shared/receipt/receipt_printer.dart';
+import '../../../../shared/receipt/sale_receipt.dart';
 import '../../../../shared/receipt/sale_return_receipt.dart';
 import '../../../purchase/data/repository/purchase_repository.dart';
 import '../../../purchase_return/data/repository/purchase_return_repository.dart';
@@ -64,6 +65,22 @@ class _ReportsScreenState extends State<ReportsScreen> {
               enabled: !_provider.loading && _provider.error == null,
               builder: () => buildReportExport(_provider),
             ),
+          ),
+          ListenableBuilder(
+            listenable: _provider,
+            builder: (context, _) {
+              final count = _printableCount(_provider);
+              if (count == null) return const SizedBox.shrink();
+              return IconButton(
+                tooltip: 'Print all invoices in this date range ($count)',
+                icon: const AppIcon(AppIcons.print_outlined),
+                onPressed: _provider.loading ||
+                        _provider.error != null ||
+                        count == 0
+                    ? null
+                    : () => _printAllInRange(context, _provider),
+              );
+            },
           ),
           IconButton(
             tooltip: 'Refresh',
@@ -270,6 +287,66 @@ Future<void> _printPurchaseReturnRow(BuildContext context, int id) async {
       }
     },
   );
+}
+
+/// How many invoices the "print all" button would print for the current
+/// report, or null when the report has no printable invoices (stock, P&L…).
+int? _printableCount(ReportsProvider p) => switch (p.type) {
+      ReportType.sale => p.saleRows.length,
+      ReportType.saleReturn => p.saleReturnRows.length,
+      ReportType.purchase =>
+        p.purchaseData.purchases.length + p.purchaseData.returns.length,
+      _ => null,
+    };
+
+/// Prints every invoice listed in the current report (i.e. the selected date
+/// range) as one multi-page A4 PDF, each invoice on its own pages.
+Future<void> _printAllInRange(BuildContext context, ReportsProvider p) async {
+  void fail(String message) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  final List<ReceiptData> docs;
+  switch (p.type) {
+    case ReportType.sale:
+      final byId = {
+        for (final i in await SaleInvoiceRepository().getAll()) i.id: i
+      };
+      docs = [
+        for (final r in p.saleRows)
+          if (byId[r.id] != null) saleReceiptData(byId[r.id]!)
+      ];
+    case ReportType.saleReturn:
+      final byId = {
+        for (final i in await SaleReturnRepository().getAll()) i.id: i
+      };
+      docs = [
+        for (final r in p.saleReturnRows)
+          if (byId[r.id] != null) saleReturnReceiptData(byId[r.id]!)
+      ];
+    case ReportType.purchase:
+      final purchases = {
+        for (final i in await PurchaseRepository().getAll()) i.id: i
+      };
+      final returns = {
+        for (final i in await PurchaseReturnRepository().getAll()) i.id: i
+      };
+      docs = [
+        for (final r in p.purchaseData.purchases)
+          if (purchases[r.id] != null) purchaseReceiptData(purchases[r.id]!),
+        for (final r in p.purchaseData.returns)
+          if (returns[r.id] != null) purchaseReturnReceiptData(returns[r.id]!),
+      ];
+    default:
+      return;
+  }
+  if (docs.isEmpty) return fail('No invoices in this date range');
+  if (!context.mounted) return;
+  await ReceiptPrinter.instance
+      .printReceipt(context, buildReceiptsPdf(docs), onError: fail);
 }
 
 class _ReportBody extends StatelessWidget {
@@ -894,6 +971,8 @@ class _StockReport extends StatelessWidget {
     final sold = rows.fold<double>(0, (a, r) => a + r.sold);
     final returned = rows.fold<double>(
         0, (a, r) => a + r.saleReturned + r.purchaseReturned);
+    final costValue = rows.fold<double>(0, (a, r) => a + r.costValue);
+    final saleValue = rows.fold<double>(0, (a, r) => a + r.saleValue);
 
     final table = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -903,6 +982,8 @@ class _StockReport extends StatelessWidget {
           StatCard(title: 'Purchased', subtitle: _qty(purchased)),
           StatCard(title: 'Sold', subtitle: _qty(sold)),
           StatCard(title: 'Returned', subtitle: _qty(returned)),
+          StatCard(title: 'Stock Value (Cost)', subtitle: Fmt.money(costValue)),
+          StatCard(title: 'Stock Value (Sale)', subtitle: Fmt.money(saleValue)),
         ]),
         const SizedBox(height: 16),
         Expanded(
@@ -922,6 +1003,8 @@ class _StockReport extends StatelessWidget {
                       DataColumn(label: Text('Sale Ret.'), numeric: true),
                       DataColumn(label: Text('Purch. Ret.'), numeric: true),
                       DataColumn(label: Text('Closing'), numeric: true),
+                      DataColumn(label: Text('Cost Value'), numeric: true),
+                      DataColumn(label: Text('Sale Value'), numeric: true),
                       DataColumn(label: Text('')),
                     ],
                     rows: [
@@ -947,6 +1030,8 @@ class _StockReport extends StatelessWidget {
                             DataCell(Text(_qty(r.closing),
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w700))),
+                            DataCell(Text(Fmt.money(r.costValue))),
+                            DataCell(Text(Fmt.money(r.saleValue))),
                             DataCell(r.hasMovement
                                 ? _viewButton(() => provider.selectStock(r))
                                 : const SizedBox.shrink()),

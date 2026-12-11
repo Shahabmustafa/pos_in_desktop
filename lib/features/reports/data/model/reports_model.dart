@@ -59,6 +59,8 @@ class StockReportRow {
     required this.product,
     required this.unit,
     required this.closing,
+    this.purchasePrice = 0,
+    this.salePrice = 0,
     this.movements = const [],
   });
 
@@ -68,7 +70,15 @@ class StockReportRow {
 
   /// Current `stock_item.quantity` (a snapshot — not date-bounded).
   final double closing;
+
+  /// Current purchase (cost) and sale price per unit from `stock_item`.
+  final double purchasePrice;
+  final double salePrice;
   final List<StockMovement> movements;
+
+  /// Closing stock valued at cost / at sale price.
+  double get costValue => closing * purchasePrice;
+  double get saleValue => closing * salePrice;
 
   double _sum(String t) =>
       movements.where((m) => m.type == t).fold(0.0, (a, m) => a + m.quantity);

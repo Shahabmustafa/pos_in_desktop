@@ -199,7 +199,7 @@ ExportDoc? buildReportExport(ReportsProvider p) {
         heading: 'Stock movement',
         columns: const [
           'Product', 'Opening', 'Purchased', 'Sold', 'Sale Ret.',
-          'Purch. Ret.', 'Closing'
+          'Purch. Ret.', 'Closing', 'Cost Value', 'Sale Value'
         ],
         rows: [
           for (final r in rows)
@@ -211,7 +211,14 @@ ExportDoc? buildReportExport(ReportsProvider p) {
               _qty(r.saleReturned),
               _qty(r.purchaseReturned),
               _qty(r.closing),
+              Fmt.money(r.costValue),
+              Fmt.money(r.saleValue),
             ],
+          [
+            'TOTAL', '', '', '', '', '', '',
+            Fmt.money(rows.fold<double>(0, (a, r) => a + r.costValue)),
+            Fmt.money(rows.fold<double>(0, (a, r) => a + r.saleValue)),
+          ],
         ],
       ));
 

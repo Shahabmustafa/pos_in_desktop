@@ -201,7 +201,8 @@ class ReportsDataSource {
 
     final snap = await _guard(() async {
       return await _conn.execute(
-        'SELECT id, name, unit, quantity FROM stock_item '
+        'SELECT id, name, unit, quantity, purchase_price, sale_price '
+        'FROM stock_item '
         'WHERE is_active = TRUE ORDER BY name',
       );
     }, null);
@@ -219,6 +220,8 @@ class ReportsDataSource {
             : '(unnamed)',
         unit: (m['unit'] as String?)?.trim() ?? 'pcs',
         closing: _d(m['quantity']),
+        purchasePrice: _d(m['purchase_price']),
+        salePrice: _d(m['sale_price']),
         movements: [...ms]..sort((a, b) => a.date.compareTo(b.date)),
       ));
     }
