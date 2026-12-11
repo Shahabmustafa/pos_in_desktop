@@ -57,6 +57,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # subosito/flutter-action's setup.sh calls `unzip`, which the Windows
+      # runner image no longer ships ("unzip: command not found", exit 127).
+      - name: Install unzip
+        shell: pwsh
+        run: choco install unzip -y --no-progress
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
