@@ -7,8 +7,13 @@ import 'sale_receipt.dart';
 /// reprint a return from the Reports screen (the original print-on-save flow
 /// builds its own [ReceiptData] from the invoice + selection instead, see
 /// `PurchaseReturnScreen._returnReceipt`).
-Future<Uint8List> buildPurchaseReturnReceiptPdf(PurchaseReturnModel r) {
-  return buildReceiptPdf(ReceiptData(
+Future<Uint8List> buildPurchaseReturnReceiptPdf(PurchaseReturnModel r) =>
+    buildReceiptPdf(purchaseReturnReceiptData(r));
+
+/// The [ReceiptData] behind [buildPurchaseReturnReceiptPdf] — also used to print several
+/// returns into one PDF via [buildReceiptsPdf].
+ReceiptData purchaseReturnReceiptData(PurchaseReturnModel r) {
+  return ReceiptData(
     docType: 'PURCHASE RETURN',
     invoiceNo: r.invoiceNo,
     date: r.returnDate,
@@ -33,5 +38,5 @@ Future<Uint8List> buildPurchaseReturnReceiptPdf(PurchaseReturnModel r) {
     grandTotal: r.grandTotal,
     grandTotalLabel: 'RETURN TOTAL',
     notes: r.remarks,
-  ));
+  );
 }

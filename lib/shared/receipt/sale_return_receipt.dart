@@ -7,8 +7,13 @@ import 'sale_receipt.dart';
 /// return from the Reports screen (the original print-on-save flow builds its
 /// own [ReceiptData] from the invoice + selection instead, see
 /// `SaleReturnScreen._returnReceipt`).
-Future<Uint8List> buildSaleReturnReceiptPdf(SaleReturnModel r) {
-  return buildReceiptPdf(ReceiptData(
+Future<Uint8List> buildSaleReturnReceiptPdf(SaleReturnModel r) =>
+    buildReceiptPdf(saleReturnReceiptData(r));
+
+/// The [ReceiptData] behind [buildSaleReturnReceiptPdf] — also used to print several
+/// returns into one PDF via [buildReceiptsPdf].
+ReceiptData saleReturnReceiptData(SaleReturnModel r) {
+  return ReceiptData(
     docType: 'SALE RETURN',
     invoiceNo: r.invoiceNo,
     date: r.returnDate,
@@ -36,5 +41,5 @@ Future<Uint8List> buildSaleReturnReceiptPdf(SaleReturnModel r) {
       if (r.balanceDue.abs() > 0.009)
         ReceiptTotal('Balance', r.balanceDue, bold: true),
     ],
-  ));
+  );
 }

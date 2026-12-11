@@ -3,8 +3,12 @@ import 'package:pos/shared/app_icon.dart';
 
 import '../../../../config/format.dart';
 import '../../../../shared/feature_ui.dart';
+import '../../../../shared/receipt/customer_payments_pdf.dart';
+import '../../../../shared/receipt/receipt_printer.dart';
+import '../../../../shared/searchable_dropdown.dart';
 import '../../../login/data/permissions.dart';
 import '../../../login/presentation/access_scope.dart';
+import '../../../sale_invoice/data/model/sale_invoice_refs.dart';
 import '../../data/model/customer_payment_model.dart';
 import '../provider/customer_payment_provider.dart';
 import '../widget/customer_payment_form_dialog.dart';
@@ -25,6 +29,45 @@ class CustomerPaymentScreen extends StatefulWidget {
 class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
   late final CustomerPaymentProvider _provider =
       widget.provider ?? CustomerPaymentProvider();
+
+  /// Customer filter — null shows every customer's payments.
+  int? _customerId;
+
+  String _customerName(int id) => _provider.customers
+      .firstWhere((c) => c.id == id,
+          orElse: () => const CustomerRef(id: -1, name: ''))
+      .name;
+
+  List<CustomerPaymentModel> get _visible => _customerId == null
+      ? _provider.items
+      : [
+          for (final p in _provider.items)
+            if (p.customerId == _customerId) p
+        ];
+
+  /// Prints every payment received from the selected customer as one A4 PDF.
+  Future<void> _printCustomerPayments() async {
+    final id = _customerId;
+    if (id == null) return;
+    void fail(String message) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+      }
+    }
+
+    final payments = _visible;
+    if (payments.isEmpty) return fail('No payments for this customer');
+    await ReceiptPrinter.instance.printReceipt(
+      context,
+      buildCustomerPaymentsPdf(
+        customerName: _customerName(id),
+        currentDue: _provider.dueFor(id),
+        payments: payments,
+      ),
+      onError: fail,
+    );
+  }
 
   @override
   void initState() {
@@ -110,24 +153,41 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
 
           final dueCustomers =
               _provider.customers.where((c) => c.openingBalance > 0).length;
+          final items = _visible;
+          final selected = _customerId;
 
           return Column(
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
                 child: StatCardRow(
-                  cards: [
-                    StatCard(
-                      title: 'Total collected',
-                      subtitle: Fmt.money(_provider.totalCollected),
-                      tint: const Color(0xFF2E7D32),
-                    ),
-                    StatCard(
-                      title: 'Customers with dues',
-                      subtitle: '$dueCustomers',
-                      tint: const Color(0xFFC62828),
-                    ),
-                  ],
+                  cards: selected == null
+                      ? [
+                          StatCard(
+                            title: 'Total collected',
+                            subtitle: Fmt.money(_provider.totalCollected),
+                            tint: const Color(0xFF2E7D32),
+                          ),
+                          StatCard(
+                            title: 'Customers with dues',
+                            subtitle: '$dueCustomers',
+                            tint: const Color(0xFFC62828),
+                          ),
+                        ]
+                      : [
+                          StatCard(
+                            title: 'Paid by ${_customerName(selected)} '
+                                '(${items.length})',
+                            subtitle: Fmt.money(items.fold<double>(
+                                0, (a, p) => a + p.amount)),
+                            tint: const Color(0xFF2E7D32),
+                          ),
+                          StatCard(
+                            title: 'Current due',
+                            subtitle: Fmt.money(_provider.dueFor(selected)),
+                            tint: const Color(0xFFC62828),
+                          ),
+                        ],
                 ),
               ),
               Expanded(
@@ -138,17 +198,46 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
                     title: 'Payments',
                     subtitle: 'Amounts collected from customers against their due balance',
                     fillHeight: true,
-                    trailing: canAdd
-                        ? FilledButton.icon(
+                    trailing: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: 260,
+                          child: SearchableDropdown<int>(
+                            items: [for (final c in _provider.customers) c.id],
+                            value: selected,
+                            itemLabel: _customerName,
+                            hintText: 'All customers',
+                            includeNull: true,
+                            nullLabel: 'All customers',
+                            onChanged: (id) =>
+                                setState(() => _customerId = id),
+                          ),
+                        ),
+                        if (selected != null)
+                          OutlinedButton.icon(
+                            onPressed:
+                                items.isEmpty ? null : _printCustomerPayments,
+                            icon: const AppIcon(AppIcons.print_outlined,
+                                size: 16),
+                            label: Text('Print (${items.length})'),
+                          ),
+                        if (canAdd)
+                          FilledButton.icon(
                             onPressed: () => _openForm(),
                             icon: const AppIcon(AppIcons.add),
                             label: const Text('Receive Payment'),
-                          )
-                        : null,
-                    child: _provider.items.isEmpty
+                          ),
+                      ],
+                    ),
+                    child: items.isEmpty
                         ? EmptyState(
                             icon: AppIcons.account_balance_wallet_outlined,
-                            title: 'No payments recorded yet',
+                            title: selected == null
+                                ? 'No payments recorded yet'
+                                : 'No payments from this customer',
                             actionLabel: canAdd ? 'Receive Payment' : null,
                             onAction: canAdd ? () => _openForm() : null,
                           )
@@ -164,7 +253,7 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
                               DataColumn(label: Text('')),
                             ],
                             rows: [
-                              for (final p in _provider.items)
+                              for (final p in items)
                                 DataRow(
                                   onSelectChanged:
                                       canEdit ? (_) => _openForm(p) : null,
